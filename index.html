@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Banff Park Map</title>
+<meta name="description" content="Interactive map of Banff National Park with your live location.">
+<meta name="theme-color" content="#17403a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Banff Map">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+/* Layout: full-screen map, a places panel on the left, floating controls on the right. */
+:root {
+  --spruce: #17403a;
+  --spruce-2: #21574f;
+  --glacier: #2f8fa3;
+  --paper: #f6f8f6;
+  --ink: #16211f;
+  --muted: #5d6b68;
+  --line: #d9e0dd;
+  --here: #1670e8;
+  --warn: #a4520b;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --panel-w: 340px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #131b1a;
+    --ink: #e8efec;
+    --muted: #9aaaa6;
+    --line: #2a3936;
+    --spruce-2: #2b6a61;
+    --warn: #f0a55a;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none; user-select: none;
+}
+#app { position: fixed; inset: 0; display: flex; }
+#map { flex: 1; min-width: 0; height: 100%; background: #cfd9d4; }
+
+/* Panel */
+#panel {
+  width: var(--panel-w); flex: none; height: 100%;
+  display: flex; flex-direction: column;
+  background: var(--paper); border-right: 1px solid var(--line);
+  z-index: 1000;
+}
+#panel header {
+  background: var(--spruce); color: #fff;
+  padding: calc(env(safe-area-inset-top) + 14px) 16px 14px calc(env(safe-area-inset-left) + 16px);
+}
+#panel h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+#panel header p { margin: 4px 0 0; font-size: 13px; opacity: .8; }
+#status {
+  padding: 10px 16px 10px calc(env(safe-area-inset-left) + 16px);
+  font-size: 13px; line-height: 1.4; color: var(--muted);
+  border-bottom: 1px solid var(--line); min-height: 44px;
+  font-variant-numeric: tabular-nums;
+}
+#status strong { color: var(--ink); font-weight: 600; }
+#status.warn { color: var(--warn); }
+#filters {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 10px 16px 10px calc(env(safe-area-inset-left) + 16px);
+  border-bottom: 1px solid var(--line);
+}
+.chip {
+  font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: transparent; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+}
+.chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--c); opacity: .35; }
+.chip[aria-pressed="true"] { color: var(--ink); border-color: var(--muted); }
+.chip[aria-pressed="true"] i { opacity: 1; }
+#list {
+  flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  margin: 0; padding: 0 0 env(safe-area-inset-bottom); list-style: none;
+}
+#list button {
+  width: 100%; text-align: left; font: inherit; color: inherit; background: none; border: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 16px 11px calc(env(safe-area-inset-left) + 16px);
+  display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; cursor: pointer;
+}
+#list button:active, #list button.sel { background: rgba(47,143,163,.14); }
+#list .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+#list .name { font-size: 15px; font-weight: 600; }
+#list .kind { font-size: 12px; color: var(--muted); margin-top: 1px; }
+#list .dist { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Floating controls */
+#controls {
+  position: absolute; z-index: 900;
+  top: calc(env(safe-area-inset-top) + 12px); right: calc(env(safe-area-inset-right) + 12px);
+  display: flex; flex-direction: column; gap: 8px;
+}
+.fab {
+  width: 46px; height: 46px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--paper); color: var(--ink); font: inherit; font-size: 20px; line-height: 1;
+  display: grid; place-items: center; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.22);
+}
+.fab svg { width: 22px; height: 22px; }
+.fab[aria-pressed="true"] { background: var(--here); color: #fff; border-color: var(--here); }
+.fab:focus-visible, .chip:focus-visible, #list button:focus-visible { outline: 3px solid var(--glacier); outline-offset: 2px; }
+#layerBtn { font-size: 11px; font-weight: 700; letter-spacing: .03em; }
+#panelBtn { display: none; }
+
+#toast {
+  position: absolute; z-index: 950; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom) + 28px);
+  max-width: min(520px, calc(100% - 32px));
+  background: var(--spruce); color: #fff; font-size: 14px; line-height: 1.4;
+  padding: 10px 14px; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.3);
+  display: none;
+}
+#toast.show { display: block; }
+
+/* Map markers */
+.poi { width: 18px; height: 18px; border-radius: 50%; background: var(--c); border: 2.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+.here { width: 20px; height: 20px; border-radius: 50%; background: var(--here); border: 3px solid #fff; box-shadow: 0 0 0 2px rgba(22,112,232,.35), 0 1px 5px rgba(0,0,0,.5); }
+.leaflet-popup-content { font-family: var(--font); margin: 12px 14px; font-size: 14px; line-height: 1.4; }
+.leaflet-popup-content b { font-size: 15px; }
+.leaflet-popup-content .meta { color: #5d6b68; font-size: 12.5px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.leaflet-container { font-family: var(--font); }
+.leaflet-control-attribution { font-size: 10px; }
+.leaflet-bottom.leaflet-right { margin-bottom: env(safe-area-inset-bottom); }
+
+/* Narrow screens (iPad split view, phones): panel slides over the map */
+@media (max-width: 760px) {
+  #panel {
+    position: absolute; left: 0; top: 0; width: min(var(--panel-w), 86vw);
+    transform: translateX(-100%); transition: transform .2s ease;
+    box-shadow: 4px 0 18px rgba(0,0,0,.25);
+  }
+  body.panel-open #panel { transform: none; }
+  #panelBtn { display: grid; }
+}
+@media (prefers-reduced-motion: reduce) { #panel { transition: none; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel" aria-label="Places">
+    <header>
+      <h1>Banff National Park</h1>
+      <p>Alberta, Canada · 6,641 km²</p>
+    </header>
+    <div id="status" role="status" aria-live="polite">Tap the arrow button on the map to show where you are.</div>
+    <div id="filters" role="group" aria-label="Show on map"></div>
+    <ul id="list"></ul>
+  </aside>
+  <div id="map" aria-label="Map of Banff National Park"></div>
+  <div id="controls">
+    <button class="fab" id="panelBtn" type="button" aria-label="Show or hide the places list">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+    </button>
+    <button class="fab" id="locateBtn" type="button" aria-pressed="false" aria-label="Show my location and follow it">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.5 3.5 3.8 10.6c-.8.3-.7 1.5.1 1.7l6.1 1.7 1.7 6.1c.2.8 1.4.9 1.700.1L20.500 3.500z"/></svg>
+    </button>
+    <button class="fab" id="layerBtn" type="button" aria-label="Switch between street map and topographic map">TOPO</button>
+    <button class="fab" id="parkBtn" type="button" aria-label="Show the whole park">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19 9.500 8l3.500 5.500L15.500 10 21 19z"/></svg>
+    </button>
+    <button class="fab" id="zoomIn" type="button" aria-label="Zoom in">+</button>
+    <button class="fab" id="zoomOut" type="button" aria-label="Zoom out">−</button>
+  </div>
+  <div id="toast" role="alert"></div>
+</div>
+<script src="leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

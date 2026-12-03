@@ -1,0 +1,15 @@
+{
+  "name": "Banff Park Map",
+  "short_name": "Banff Map",
+  "description": "Interactive map of Banff National Park with your live location.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#17403a",
+  "theme_color": "#17403a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
